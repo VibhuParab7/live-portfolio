@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live portfolio</title>
+<meta name="claude:search" content="A paper-trading app for a bot that buys and sells Nifty 50 stocks on NSE twice a day with timepass money: live holdings, orders, P&amp;L with charges, available balance and an add-money button. Dark trading-terminal look with a live ticker tape, an account-versus-Nifty chart and the strategy's backtest. Also called a portfolio tracker, trading blotter or demo trading account.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","menu-bar"]}</script>
+<style>
+/* VOICE: a trader's desk at night: calm, exact, nothing decorative
+   IDEA: a broker terminal's blotter: one account, what it holds and every order, live
+   PICTURE: the account's line against the Nifty, large, beside the account value
+   COLOUR and TYPE: deep ink-blue ground in both themes, periwinkle for controls, green and red only for money moving; IBM Plex Sans with tabular figures
+   LAYOUT: account and chart first, ticker tape, then five tabs; stacks under 760px */
+:root{color-scheme:dark;--bg:#0B1622;--panel:#0F1D2C;--raise:#14263A;--line:#1E3145;--ink:#E8EEF6;--mute:#8C9DB2;--dim:#62758D;--acc:#9DB7FF;--up:#3DD68C;--down:#FF7088;--upbg:rgba(61,214,140,.13);--downbg:rgba(255,112,136,.13)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.up{color:var(--up)}.down{color:var(--down)}.mute{color:var(--mute)}.nowrap{white-space:nowrap}
+.btn{border:1px solid var(--line);background:var(--raise);border-radius:999px;padding:9px 16px;min-height:40px;font-weight:500;font-size:14px}
+.btn:hover{border-color:var(--acc)}.btn.pri{background:var(--acc);border-color:var(--acc);color:#0B1622}.btn.pri:hover{filter:brightness(1.08)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:rgba(11,22,34,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap;padding-block:12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;margin-right:auto}
+.brand svg{flex:none}
+.brand small{display:block;font-weight:400;font-size:12px;color:var(--mute);line-height:1.2}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.on{background:var(--up);box-shadow:0 0 0 4px var(--upbg)}
+.dot.off{background:var(--down)}
+.botline{font-size:13px;color:var(--mute);white-space:nowrap}
+.botline b{color:var(--ink);font-weight:500}
+@media(max-width:600px){.top .wrap{gap:8px 14px}.botline{white-space:normal;font-size:12px}}
+</style>
+<header class="top"><div class="wrap">
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#14263A"/><path d="M6 20l5-6 4 3 6-8 3 3" fill="none" stroke="#9DB7FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Live portfolio<small>NSE paper trading bot</small></span></div>
+  <span class="pill"><span class="dot" id="mDot"></span><span id="mText">NSE</span><span id="clock"></span></span>
+  <span class="botline" id="botLine">Connecting to your account…</span>
+  <button class="btn" id="pauseBtn" hidden>Pause bot</button>
+</div></header>
+
+<style>
+.hero{padding-block:clamp(20px,3vw,36px) 18px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(18px,3vw,44px);align-items:stretch}
+.lab{font-size:13px;color:var(--mute)}
+.big{font-size:clamp(38px,6vw,60px);font-weight:600;line-height:1.05;letter-spacing:-.02em;margin:6px 0 8px;white-space:nowrap}
+.big .paise{font-size:.5em;color:var(--mute);font-weight:500;letter-spacing:0}
+.chg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}
+.chg span{white-space:nowrap}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:22px;border-top:1px solid var(--line)}
+.fig1{padding:12px 0;border-bottom:1px solid var(--line)}
+.fig1:nth-child(odd){padding-right:14px;border-right:1px solid var(--line)}.fig1:nth-child(even){padding-left:14px}
+.fig1 b{display:block;font-size:19px;font-weight:600;white-space:nowrap}
+.fig1 .lab{display:block}.fig1 .btn{margin-top:8px;padding:6px 14px;min-height:34px;font-size:13px}
+.chartbox{display:flex;flex-direction:column;min-height:330px}
+.chead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.chead h2{font-size:17px;font-weight:600;margin:0;line-height:1.3;text-wrap:balance}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px}
+.seg button{border:0;background:none;border-radius:999px;padding:5px 12px;font-size:13px;color:var(--mute);min-height:30px}
+.seg button[aria-pressed=true]{background:var(--raise);color:var(--ink)}
+.fig{position:relative;flex:1;min-height:260px;margin-top:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px;background:var(--ink)}
+.legend i.n{background:var(--mute);height:0;border-top:2px dashed var(--mute)}
+.tip{position:absolute;pointer-events:none;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;display:none;z-index:2}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.chartbox{min-height:280px}}
+</style>
+<section class="wrap hero" aria-label="Account">
+  <div>
+    <div class="lab">Account value</div>
+    <div class="big" id="value">₹—</div>
+    <div class="chg"><span id="allPl" class="mute">All time —</span><span id="dayPl" class="mute">Today —</span></div>
+    <div class="figs">
+      <div class="fig1"><span class="lab">Available balance</span><b id="cash">—</b><span class="lab" id="cashNote"></span><button class="btn pri" id="addBtn">Add money</button></div>
+      <div class="fig1"><span class="lab">Invested</span><b id="invested">—</b><span class="lab" id="slots"></span></div>
+      <div class="fig1"><span class="lab">Realised P&amp;L</span><b id="realised">—</b><span class="lab" id="wins"></span></div>
+      <div class="fig1"><span class="lab">Charges paid</span><b id="fees">—</b><span class="lab" id="orders"></span></div>
+    </div>
+  </div>
+  <div class="chartbox">
+    <div class="chead"><h2 id="chartTitle">Loading…</h2>
+      <div class="seg" role="group" aria-label="Chart"><button id="cLive" aria-pressed="true">Live</button><button id="cBack" aria-pressed="false">Backtest</button></div></div>
+    <div class="fig" id="eqFig"><svg id="eqSvg" role="img" aria-label="The bot's profit against the same money in the Nifty 50"></svg><div class="tip" id="eqTip"></div></div>
+    <div class="legend"><span><i></i><span id="lgA">Bot's profit after charges</span></span><span><i class="n"></i>Same money in the Nifty 50</span></div>
+  </div>
+</section>
+
+<style>
+.tape{border-block:1px solid var(--line);background:var(--panel);overflow:hidden;white-space:nowrap;font-size:13px}
+.tape .run{display:inline-flex;gap:28px;padding:9px 0;animation:roll 60s linear infinite}
+.tape:hover .run{animation-play-state:paused}
+.tk{display:inline-flex;gap:8px;align-items:baseline}
+.tk b{font-weight:600}
+.tk .px{transition:background-color .6s;border-radius:4px;padding:0 3px}
+.tk .px.flash-up{background:var(--upbg)}.tk .px.flash-down{background:var(--downbg)}
+.tapenote{padding:9px max(4vw,16px);color:var(--mute)}
+@keyframes roll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+</style>
+<div class="tape" id="tape" aria-label="Live prices"><div class="tapenote">Live prices appear here once the bot holds stocks.</div></div>
+
+<style>
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:22px;overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:none;border:0;background:none;padding:12px 14px;font-weight:500;color:var(--mute);border-bottom:2px solid transparent;min-height:44px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.pane{padding:18px 0 56px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--mute);font-size:12.5px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+tbody tr:hover{background:rgba(157,183,255,.04)}
+.sym b{font-weight:600}.sym small{display:block;color:var(--mute);font-size:12px;line-height:1.3}
+.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.chip.b{background:rgba(157,183,255,.14);color:var(--acc)}.chip.s{background:var(--downbg);color:var(--down)}.chip.t{background:var(--upbg);color:var(--up)}
+.meter{height:5px;border-radius:3px;background:var(--line);overflow:hidden;width:96px;margin-top:5px}
+.meter i{display:block;height:100%;background:var(--acc)}
+.foot td{font-weight:600;border-bottom:0}
+td small{display:block;font-size:12px;color:var(--mute);line-height:1.3}td.up small,td.down small{color:inherit;opacity:.8}
+.mo{display:none!important}
+.narrow{max-width:640px}
+.empty{padding:28px 0;color:var(--mute);max-width:62ch}
+.empty b{color:var(--ink);font-weight:500}
+h3{font-size:16px;font-weight:600;margin:30px 0 10px}
+.note{font-size:13px;color:var(--mute);max-width:72ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:1px solid var(--line)}
+.kpis div{padding:14px 14px 14px 0;border-bottom:1px solid var(--line)}
+.kpis b{display:block;font-size:20px;font-weight:600;white-space:nowrap}
+.filters{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.filters button{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 12px;font-size:13px;color:var(--mute);min-height:34px}
+.filters button[aria-pressed=true]{color:var(--ink);border-color:var(--acc)}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.feed time{color:var(--mute);font-size:13px}
+.feed p{margin:0}
+.feed .ords{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rules{margin:0;padding-left:20px;max-width:72ch}.rules li{margin:6px 0}
+.lean{display:inline-block;height:6px;border-radius:3px;background:var(--acc);vertical-align:middle}
+.bars{position:relative;min-height:180px}.bars svg{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:600px){.hm,.dt{display:none!important}.mo{display:block!important}.chip.mo{display:inline-block!important;margin-top:4px}td small.mo .chip{display:inline-block}.fold td,.fold th{padding-inline:6px}.tabs button{padding:12px 8px;font-size:14px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}.feed li{grid-template-columns:minmax(0,1fr)}.meter{width:100%}}
+</style>
+<main class="wrap">
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="t-holdings" aria-selected="true">Holdings</button>
+    <button role="tab" id="t-orders" aria-selected="false">Orders</button>
+    <button role="tab" id="t-pnl" aria-selected="false">P&amp;L</button>
+    <button role="tab" id="t-strategy" aria-selected="false">Strategy</button>
+    <button role="tab" id="t-activity" aria-selected="false">Activity</button>
+  </nav>
+  <section class="pane" id="pane" role="tabpanel" aria-live="polite"><p class="empty">Loading your account…</p></section>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(5,10,16,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal.open{display:flex}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(420px,100%)}
+.sheet h2{margin:0 0 4px;font-size:20px}
+.amt{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:16px 0 10px;background:var(--bg)}
+.amt span{font-size:24px;color:var(--mute)}
+.amt input{flex:1;border:0;background:none;font-size:26px;font-weight:600;padding:8px 0;outline:none;width:100%}
+.quick{display:flex;gap:6px;flex-wrap:wrap}
+.quick button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.err{color:var(--down);font-size:13px;min-height:18px;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--raise);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:14px;display:none;z-index:30;max-width:calc(100% - 32px)}
+</style>
+<div class="modal" id="addModal" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+  <form class="sheet" id="addForm">
+    <h2 id="addTitle">Add money</h2>
+    <div class="note">Timepass money for paper trading. The bot can use it from its next run, at 9:40 AM or 3:40 PM on a trading day. Each buy stays near ₹7,500, so money beyond 20 stocks waits as cash.</div>
+    <label class="amt"><span>₹</span><input id="amt" inputmode="numeric" autocomplete="off" placeholder="50,000" aria-label="Amount in rupees"></label>
+    <div class="quick"><button type="button" data-q="10000">+₹10,000</button><button type="button" data-q="50000">+₹50,000</button><button type="button" data-q="100000">+₹1,00,000</button></div>
+    <div class="err" id="addErr"></div>
+    <div class="acts"><button type="button" class="btn" id="addCancel">Cancel</button><button type="submit" class="btn pri" id="addGo">Add money</button></div>
+  </form>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const NAMES={"ADANIENT":"Adani Enterprises","ADANIPORTS":"Adani Ports and SEZ","APOLLOHOSP":"Apollo Hospitals","ASIANPAINT":"Asian Paints","AXISBANK":"Axis Bank","BAJAJ-AUTO":"Bajaj Auto","BAJAJFINSV":"Bajaj Finserv","BAJFINANCE":"Bajaj Finance","BEL":"Bharat Electronics","BHARTIARTL":"Bharti Airtel","BSE":"BSE","CIPLA":"Cipla","COALINDIA":"Coal India","DRREDDY":"Dr. Reddy's Laboratories","EICHERMOT":"Eicher Motors","ETERNAL":"Eternal","GRASIM":"Grasim Industries","HCLTECH":"HCL Technologies","HDFCBANK":"HDFC Bank","HDFCLIFE":"HDFC Life","HINDALCO":"Hindalco Industries","HINDUNILVR":"Hindustan Unilever","ICICIBANK":"ICICI Bank","INDIGO":"InterGlobe Aviation","INFY":"Infosys","ITC":"ITC","JIOFIN":"Jio Financial Services","JSWSTEEL":"JSW Steel","KOTAKBANK":"Kotak Mahindra Bank","LT":"Larsen & Toubro","M&M":"Mahindra & Mahindra","MARUTI":"Maruti Suzuki","MAXHEALTH":"Max Healthcare","NESTLEIND":"Nestle India","NTPC":"NTPC","ONGC":"ONGC","POWERGRID":"Power Grid","RELIANCE":"Reliance Industries","SBILIFE":"SBI Life","SBIN":"State Bank of India","SHRIRAMFIN":"Shriram Finance","SUNPHARMA":"Sun Pharma","TATACONSUM":"Tata Consumer Products","TATASTEEL":"Tata Steel","TCS":"Tata Consultancy Services","TECHM":"Tech Mahindra","TITAN":"Titan Company","TMPV":"Tata Motors PV","TRENT":"Trent","ULTRACEMCO":"UltraTech Cement","NIFTY":"Nifty 50"};
+const HOLIDAYS=new Set(["2026-12-25","2027-01-26"]);
+const TV="TradingView MCP",TOOL="mcp-tv-get-symbol-data-batch";
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fin=x=>typeof x==="number"&&isFinite(x);
+const fmt=(x,d=0)=>Math.abs(x).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
+const rs=(x,d=0)=>fin(x)?(x<0?"−\u2060":"")+"₹"+fmt(x,d):"—";
+const srs=(x,d=0)=>fin(x)?(x<0?"−":"+")+"\u2060₹"+fmt(x,d):"—";
+const spc=x=>fin(x)?(x<0?"−":"+")+fmt(x,2)+"%":"—";
+const cls=x=>fin(x)&&x!==0?(x>0?"up":"down"):"mute";
+const lakh=x=>{const a=Math.abs(x);return (x<0?"−":"")+"₹"+(a>=1e5?(a/1e5).toFixed(a>=1e7?0:2)+"L":a>=1e3?(a/1e3).toFixed(0)+"K":a.toFixed(0))};
+const dshort=s=>{if(!s)return "";const p=String(s).slice(0,10).split("-");return +p[2]+" "+MON[+p[1]-1]};
+const tvSym=s=>"NSE:"+s.replace(/-/g,"_");
+const IST=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,weekday:"short"});
+function ist(d=new Date()){const p={};for(const x of IST.formatToParts(d))p[x.type]=x.value;return{date:p.year+"-"+p.month+"-"+p.day,h:(+p.hour)%24,m:+p.minute,s:+p.second,wd:p.weekday}}
+const hm=iso=>{if(!iso)return "";const t=ist(new Date(iso));const h=t.h%12||12;return h+":"+String(t.m).padStart(2,"0")+(t.h<12?" AM":" PM")};
+function tradingDay(iso){const p=iso.split("-").map(Number);const wd=new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay();return wd>0&&wd<6&&!HOLIDAYS.has(iso)}
+function addDays(iso,k){const p=iso.split("-").map(Number);const d=new Date(Date.UTC(p[0],p[1]-1,p[2]+k));return d.toISOString().slice(0,10)}
+function market(){const t=ist(),m=t.h*60+t.m;if(!tradingDay(t.date))return{open:false,label:t.wd==="Sat"||t.wd==="Sun"?"Market closed for the weekend":"Market closed (holiday)"};if(m<555)return{open:false,label:"Market opens 9:15 AM"};if(m<930)return{open:true,label:"Market open"};return{open:false,label:"Market closed"}}
+function nextRun(){const t=ist(),now=Date.now();for(let k=0;k<12;k++){const d=addDays(t.date,k);if(!tradingDay(d))continue;for(const [h,m] of [[9,40],[15,40]]){const p=d.split("-").map(Number);const at=Date.UTC(p[0],p[1]-1,p[2],h,m)-330*60000;if(at>now)return{at,day:d,label:(k===0?"today":k===1?"tomorrow":["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay()])+" "+(h===9?"9:40 AM":"3:40 PM")}}}return null}
+const ago=ms=>{const m=Math.round(ms/60000);return m<60?m+" min":Math.floor(m/60)+" h "+(m%60)+" min"};
+
+const S={db:null,mcp:null,state:null,controls:{paused:false},inbox:{deposits:[]},logs:[],maxo:null,q:{},qAt:0,qErr:"",tab:"holdings",of:"all",chart:"live",loaded:false,seenLogs:null};
+
+/* ---------- numbers the whole page shares ---------- */
+function lastClose(){return S.logs.filter(l=>l.phase==="close").sort((a,b)=>a.date<b.date?-1:1)}
+function ltp(sym,fallback){const q=S.q[sym];return q&&fin(q.close)?q.close:fallback}
+function book(){
+  const st=S.state;if(!st)return null;
+  const pend=(S.inbox.deposits||[]).filter(d=>d&&d.id&&!(st.deposits_applied||[]).includes(d.id)&&fin(+d.amount)&&+d.amount>0);
+  const pendAmt=pend.reduce((a,d)=>a+ +d.amount,0);
+  const closes=lastClose(),last=closes[closes.length-1];
+  const rows=(st.positions||[]).map(p=>{const px=ltp(p.sym,null);const q=S.q[p.sym];const fall=lastMark(p.sym)??p.price;const l=px??fall;return{...p,ltp:l,live:px!=null,day:q&&fin(q.change)?q.change:null,value:p.qty*l,cost:p.qty*p.price,pl:p.qty*(l-p.price),plp:100*(l/p.price-1)}});
+  const value=rows.reduce((a,r)=>a+r.value,0),cost=rows.reduce((a,r)=>a+r.cost,0);
+  const cash=st.cash+pendAmt,deposited=st.deposited+pendAmt,equity=cash+value;
+  let today=null;
+  const t=ist().date,base=last&&last.date<t?last:closes[closes.length-2];
+  if(base&&fin(base.equity)&&t>=st.start){
+    const since=(S.inbox.deposits||[]).filter(d=>(st.deposits_applied||[]).includes(d.id)&&String(d.at||"")>String(base.at||"")).reduce((a,d)=>a+ +d.amount,0);
+    today=equity-base.equity-since-pendAmt}
+  return{rows,value,cost,cash,deposited,equity,pl:equity-deposited,plp:deposited?100*(equity/deposited-1):0,today,pend,pendAmt,last}
+}
+function lastMark(sym){const c=lastClose();for(let i=c.length-1;i>=0;i--){const m=(c[i].marks||[]).find(x=>x[0]===sym);if(m)return m[1]}return null}
+function allOrders(){const o=[];for(const l of S.logs)for(const x of (l.orders||[]))o.push({...x,at:x.at||l.at,date:l.date,phase:l.phase});return o.sort((a,b)=>String(b.at).localeCompare(String(a.at)))}
+
+/* ---------- top bar ---------- */
+function renderTop(){
+  const mk=market(),t=ist();
+  $("#mDot").className="dot "+(mk.open?"on":"off");$("#mText").textContent=mk.label;
+  $("#clock").textContent=String(t.h).padStart(2,"0")+":"+String(t.m).padStart(2,"0")+":"+String(t.s).padStart(2,"0")+" IST";
+  const st=S.state,bl=$("#botLine");
+  if(!S.db){return}
+  if(!st){bl.textContent=S.loaded?"The bot has not saved an account yet.":"Connecting to your account…";return}
+  const nr=nextRun(),paused=!!S.controls.paused;
+  bl.innerHTML="<b>"+(paused?"Bot paused":"Bot active")+"</b>&nbsp; "+(st.updated?"last ran "+esc(dshort(st.updated))+", "+esc(hm(st.updated)):"not run yet")+(nr?"&nbsp; next "+esc(nr.label)+" (in "+esc(ago(nr.at-Date.now()))+")":"");
+  const pb=$("#pauseBtn");pb.hidden=false;pb.textContent=paused?"Resume bot":"Pause bot";
+}
+
+/* ---------- hero ---------- */
+function renderHero(){
+  const b=book();if(!b)return;
+  const whole=Math.trunc(b.equity),paise=Math.round(Math.abs(b.equity-whole)*100);
+  $("#value").innerHTML="₹"+esc(fmt(whole))+'<span class="paise">.'+String(paise).padStart(2,"0")+"</span>";
+  const a=$("#allPl");a.className=cls(b.pl);a.textContent=srs(b.pl)+" ("+spc(b.plp)+") all time";
+  const d=$("#dayPl");d.className=b.today==null?"mute":cls(b.today);d.textContent=b.today==null?"Today: starts "+dshort(S.state.start):srs(b.today)+" today";
+  $("#cash").textContent=rs(b.cash,2);
+  $("#cashNote").textContent=b.pendAmt?"includes "+rs(b.pendAmt)+" the bot counts at its next run":"";
+  $("#invested").textContent=rs(b.cost);
+  $("#slots").textContent=(b.rows.length||0)+" of "+(S.state.slots||Math.min(20,Math.floor(b.equity/7500)))+" stocks";
+  $("#realised").textContent=srs(S.state.realized||0);$("#realised").className=cls(S.state.realized||0);
+  $("#wins").textContent=S.state.closed?S.state.wins+" of "+S.state.closed+" trades won":"no closed trades yet";
+  $("#fees").textContent=rs(S.state.fees||0,2);
+  $("#orders").textContent=(S.state.orders||0)+" orders";
+  drawEquity();
+}
+function liveCurve(){
+  /* profit after charges each close, and the same deposits put into the Nifty 50 on the days they arrived */
+  const st=S.state,c=lastClose().filter(l=>l.date>=st.anchor&&fin(l.equity)&&fin(l.deposited));
+  if(!c.length)return[];
+  let units=0,dep=0;const pts=[];
+  for(const l of c){if(fin(l.nifty)&&l.deposited>dep){units+=(l.deposited-dep)/l.nifty;dep=l.deposited}
+    pts.push([l.date,l.equity-l.deposited,fin(l.nifty)&&units?units*l.nifty-dep:null])}
+  const b=book(),nq=S.q.NIFTY;
+  if(b&&market().open&&nq&&fin(nq.close))pts.push([ist().date+" now",b.pl,units?units*nq.close-dep:null]);
+  return pts;
+}
+function drawEquity(){
+  const svg=$("#eqSvg"),W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const live=liveCurve(),bt=S.maxo&&S.maxo.windows&&S.maxo.windows["5Y"];
+  let pts,title;
+  const mode=S.chartSet?S.chart:(live.length>=2?"live":"back");
+  const useLive=mode==="live"&&live.length>=2;
+  $("#cLive").setAttribute("aria-pressed",String(mode==="live"));$("#cBack").setAttribute("aria-pressed",String(mode!=="live"));
+  if(useLive){pts=live;const f=pts[pts.length-1],acc=f[1],nif=f[2];title=(acc>=0?"Up ":"Down ")+rs(Math.abs(acc))+" since "+dshort(pts[0][0])+(nif!=null?"; the same money in the Nifty: "+srs(nif):"");$("#lgA").textContent="Bot's profit after charges"}
+  else if(bt&&bt.curve){pts=bt.curve.map(p=>[p[0],p[1]-1e5,p[2]-1e5]);title="Backtest of these rules: ₹1 lakh made "+srs(bt.pnl)+" in 5 years after charges; the Nifty made "+srs(bt.nifty);$("#lgA").textContent="Bot's rules, backtest profit"}
+  else{pts=[];title=mode==="live"?"The live chart starts after the first trading day":"Backtest loading…"}
+  $("#chartTitle").textContent=title;
+  if(pts.length<2){svg.innerHTML='<text x="0" y="40" fill="#62758D" font-size="13">'+(mode==="live"&&S.state?"First buys on "+esc(dshort(S.state.start))+" at 9:40 AM. Switch to Backtest to see the rules' history.":"")+"</text>";return}
+  const xs=pts.map((_,i)=>i),vals=pts.flatMap(p=>[p[1],p[2]]).filter(fin);
+  let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo)*.08||hi*.01||1;lo-=pad;hi+=pad;
+  const L=6,R=W<520?46:62,T=8,B=24,iw=W-L-R,ih=H-T-B;
+  const X=i=>L+iw*i/Math.max(1,pts.length-1),Y=v=>T+ih*(1-(v-lo)/(hi-lo));
+  const line=k=>pts.map((p,i)=>fin(p[k])?(i&&fin(pts[i-1][k])?"L":"M")+X(i).toFixed(1)+" "+Y(p[k]).toFixed(1):"").join("");
+  const ticks=4;let g="";
+  for(let i=0;i<=ticks;i++){const v=lo+(hi-lo)*i/ticks,y=Y(v);g+='<line x1="'+L+'" x2="'+(L+iw)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#1E3145"/><text x="'+(W-2)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" fill="#62758D" font-size="11">'+esc((v>0?"+":"")+lakh(v))+"</text>"}
+  if(lo<0&&hi>0)g+='<line x1="'+L+'" x2="'+(L+iw)+'" y1="'+Y(0).toFixed(1)+'" y2="'+Y(0).toFixed(1)+'" stroke="#62758D" stroke-opacity=".6"/>';
+  const xl=W<520?[0,pts.length-1]:[0,Math.floor((pts.length-1)/2),pts.length-1];
+  for(const i of xl){const d=String(pts[i][0]);g+='<text x="'+X(i).toFixed(1)+'" y="'+(H-6)+'" text-anchor="'+(i===0?"start":i===pts.length-1?"end":"middle")+'" fill="#62758D" font-size="11">'+esc(d.includes("now")?"now":useLive?dshort(d):MON[+d.slice(5,7)-1]+" "+d.slice(0,4))+"</text>"}
+  const base=Y(Math.max(lo,Math.min(hi,0))),area=line(1)+"L"+X(pts.length-1).toFixed(1)+" "+base.toFixed(1)+"L"+X(0).toFixed(1)+" "+base.toFixed(1)+"Z";
+  svg.innerHTML='<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9DB7FF" stop-opacity=".22"/><stop offset="1" stop-color="#9DB7FF" stop-opacity="0"/></linearGradient></defs>'+g+'<path d="'+area+'" fill="url(#ga)"/><path d="'+line(2)+'" fill="none" stroke="#8C9DB2" stroke-width="1.5" stroke-dasharray="4 4"/><path d="'+line(1)+'" fill="none" stroke="#E8EEF6" stroke-width="2.2" stroke-linejoin="round"/><line id="cx" y1="'+T+'" y2="'+(T+ih)+'" stroke="#9DB7FF" stroke-opacity=".5" visibility="hidden"/><circle id="cd" r="4" fill="#E8EEF6" visibility="hidden"/>';
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(pts.length-1,Math.round((e.clientX-r.left-L)/iw*(pts.length-1)))),p=pts[i],x=X(i);
+    const cx=svg.querySelector("#cx"),cd=svg.querySelector("#cd");cx.setAttribute("x1",x);cx.setAttribute("x2",x);cx.setAttribute("visibility","visible");cd.setAttribute("cx",x);cd.setAttribute("cy",Y(p[1]));cd.setAttribute("visibility","visible");
+    const tip=$("#eqTip");tip.style.display="block";tip.innerHTML=esc(String(p[0]).includes("now")?"Now":dshort(p[0])+(useLive?"":" "+String(p[0]).slice(0,4)))+"<br>"+esc(useLive?"Bot ":"Rules ")+esc(srs(p[1]))+"<br>Nifty "+esc(srs(p[2]));const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw,Math.max(0,x-tw/2))+"px";tip.style.top="0px"};
+  svg.onpointerleave=()=>{$("#eqTip").style.display="none";const cx=svg.querySelector("#cx"),cd=svg.querySelector("#cd");if(cx)cx.setAttribute("visibility","hidden");if(cd)cd.setAttribute("visibility","hidden")};
+}
+
+/* ---------- ticker tape ---------- */
+let lastPx={};
+function renderTape(){
+  const st=S.state,tape=$("#tape");if(!st)return;
+  const syms=[...(st.positions||[]).map(p=>p.sym),...((st.queue||{}).buy||[]).map(b=>b.sym)];
+  const list=["NIFTY",...new Set(syms)].filter(s=>S.q[s]&&fin(S.q[s].close));
+  if(list.length<2){tape.dataset.key="";tape.innerHTML='<div class="tapenote">'+(S.qErr?esc(S.qErr):(st.positions||[]).length?"Waiting for live prices…":"Live prices appear here once the bot has a buy list or holdings.")+"</div>";return}
+  const item=s=>{const q=S.q[s],c=fin(q.change)?q.change:0,prev=lastPx[s],f=prev!=null&&prev!==q.close?(q.close>prev?" flash-up":" flash-down"):"";return'<span class="tk" data-s="'+esc(s)+'"><b>'+esc(s==="NIFTY"?"NIFTY 50":s)+'</b><span class="px'+f+'">'+esc(fmt(q.close,2))+'</span><span class="ch '+cls(c)+'">'+esc(spc(c))+"</span></span>"};
+  const key=list.join(",");
+  if(tape.dataset.key===key){for(const s of list){const q=S.q[s],c=fin(q.change)?q.change:0;for(const el of tape.querySelectorAll('[data-s="'+CSS.escape(s)+'"]')){const px=el.querySelector(".px"),ch=el.querySelector(".ch");if(lastPx[s]!=null&&lastPx[s]!==q.close)px.classList.add(q.close>lastPx[s]?"flash-up":"flash-down");px.textContent=fmt(q.close,2);ch.className="ch "+cls(c);ch.textContent=spc(c)}}}
+  else{const one=list.map(item).join("");tape.innerHTML='<div class="run">'+one+one+"</div>";tape.dataset.key=key}
+  for(const s of list)lastPx[s]=S.q[s].close;
+  setTimeout(()=>tape.querySelectorAll(".flash-up,.flash-down").forEach(e=>e.classList.remove("flash-up","flash-down")),900);
+}
+
+/* ---------- tabs ---------- */
+const TABS=["holdings","orders","pnl","strategy","activity"];
+function renderPane(){
+  for(const t of TABS)$("#t-"+t).setAttribute("aria-selected",String(S.tab===t));
+  const p=$("#pane");
+  if(!S.db){p.innerHTML='<p class="empty"><b>Open this page signed in to Claude</b> to see the account. The bot keeps trading either way.</p>';return}
+  if(!S.state){p.innerHTML='<p class="empty">'+(S.loaded?"No account yet. It appears after the bot's first run.":"Loading your account…")+"</p>";return}
+  p.innerHTML=({holdings:paneHoldings,orders:paneOrders,pnl:panePnl,strategy:paneStrategy,activity:paneActivity})[S.tab]();
+  if(S.tab==="pnl")drawBars();
+  if(S.tab==="orders")for(const b of p.querySelectorAll("[data-of]"))b.onclick=()=>{S.of=b.dataset.of;renderPane()};
+  if(S.tab==="activity"){const ib=p.querySelector("#installBtn");if(ib)ib.onclick=installApp;const mf=p.querySelector("#moreFeed");if(mf)mf.onclick=()=>{S.feedAll=true;renderPane()}}
+}
+function paneHoldings(){
+  const b=book(),st=S.state,q=st.queue||{buy:[],sell:[]},selling=new Set((q.sell||[]).map(s=>s.sym));
+  let h="";
+  if(!b.rows.length){h+='<p class="empty"><b>No holdings yet.</b> '+(ist().date<st.start?"The bot starts trading on "+esc(dshort(st.start))+" at 9:40 AM IST.":"The bot buys at its next morning run.")+"</p>"}
+  else{
+    h+='<div class="scroll"><table class="fold"><thead><tr><th>Stock</th><th class="n hm">Qty</th><th class="n hm">Avg price</th><th class="n">LTP</th><th class="n hm">Day</th><th class="n">P&amp;L</th><th class="hm">Target</th><th class="hm">Status</th></tr></thead><tbody>';
+    for(const r of b.rows.sort((x,y)=>y.value-x.value)){
+      const prog=r.target?Math.max(0,Math.min(100,100*(r.ltp-r.price)/(r.target-r.price))):0;
+      h+='<tr><td class="sym"><b>'+esc(r.sym)+'</b><small class="dt">'+esc(NAMES[r.sym]||"")+", bought "+esc(dshort(r.date))+'</small><small class="mo">'+esc(r.qty+" × "+fmt(r.price,2))+(r.target?", target "+esc(fmt(r.target,2)):"")+"</small>"+(selling.has(r.sym)?'<span class="chip s mo">Selling at next open</span>':"")+"</td>"+
+      '<td class="n hm">'+esc(r.qty)+'</td><td class="n hm">'+esc(fmt(r.price,2))+'</td><td class="n">'+esc(fmt(r.ltp,2))+(r.live?"":' <span class="mute" title="Last close">c</span>')+'<small class="mo '+cls(r.day)+'">'+esc(r.day==null?"":spc(r.day))+"</small></td>"+
+      '<td class="n hm '+cls(r.day)+'">'+esc(r.day==null?"—":spc(r.day))+'</td><td class="n '+cls(r.pl)+'">'+esc(srs(r.pl))+'<small>'+esc(spc(r.plp))+"</small></td>"+
+      '<td class="hm">'+(r.target?esc(fmt(r.target,2))+'<div class="meter" title="'+esc(prog.toFixed(0))+'% of the way"><i style="width:'+prog.toFixed(1)+'%"></i></div>':'<span class="mute">none</span>')+"</td>"+
+      '<td class="hm">'+(selling.has(r.sym)?'<span class="chip s">Selling at next open</span>':'<span class="mute">Hold</span>')+"</td></tr>"}
+    h+='</tbody><tfoot><tr class="foot"><td>Total<small class="mo">invested '+esc(rs(b.cost))+'</small></td><td class="hm"></td><td class="n hm">'+esc(rs(b.cost))+'</td><td class="n">'+esc(rs(b.value))+'</td><td class="hm"></td><td class="n '+cls(b.value-b.cost)+'">'+esc(srs(b.value-b.cost))+'</td><td class="hm"></td><td class="hm"></td></tr></tfoot></table></div>';
+    h+='<p class="note">P&amp;L here is before the charges to sell (about 0.12% plus ₹15.93 a stock). LTP is TradingView\'s live price'+(S.qAt?", updated "+esc(hm(new Date(S.qAt).toISOString())):"")+"; a small c marks the last close.</p>"}
+  if((q.buy||[]).length||(q.sell||[]).length){
+    h+="<h3>Queued for "+(q.made&&q.made<st.start?esc(dshort(st.start))+", 9:40 AM":"the next open, 9:40 AM")+"</h3>";
+    h+='<div class="scroll"><table class="stack"><thead><tr><th>Stock</th><th>Order</th><th class="n">Signal close</th><th class="n">Now</th><th class="n">About</th><th>Why</th></tr></thead><tbody>';
+    for(const s of (q.sell||[])){const pos=(st.positions||[]).find(p=>p.sym===s.sym);h+='<tr><td class="sym"><b>'+esc(s.sym)+"</b><small>"+esc(NAMES[s.sym]||"")+'</small></td><td><span class="chip s">Sell</span></td><td class="n">—</td><td class="n">'+esc(S.q[s.sym]?fmt(S.q[s.sym].close,2):"—")+'</td><td class="n">'+esc(pos?pos.qty+" shares":"")+"</td><td>Review: no longer in the top "+esc((st.slots||13)*2)+"</td></tr>"}
+    for(const s of (q.buy||[])){const now=S.q[s.sym];h+='<tr><td class="sym"><b>'+esc(s.sym)+"</b><small>"+esc(NAMES[s.sym]||"")+'</small></td><td><span class="chip b">Buy</span></td><td class="n">'+esc(fmt(s.close,2))+'</td><td class="n">'+esc(now?fmt(now.close,2):"—")+'</td><td class="n">'+esc(s.qty?s.qty+" × ≈ "+rs(s.qty*s.close):"")+'</td><td>Lean '+esc(fmt(s.lean*100,1))+'% to the sell side <span class="lean" style="width:'+Math.min(60,Math.abs(s.lean)*300).toFixed(0)+'px"></span></td></tr>'}
+    h+='</tbody></table></div><p class="note">Contrarian pick: the bot buys the stocks whose 5-day replay leans hardest to the sell side. Quantities are fixed at the fill so each buy stays near ₹7,500.</p>'}
+  return h;
+}
+function paneOrders(){
+  const all=allOrders(),o=all.filter(x=>S.of==="all"||(S.of==="buy"?x.side==="BUY":x.side==="SELL"));
+  let h='<div class="filters" role="group" aria-label="Filter">'+["all","buy","sell"].map(k=>'<button data-of="'+k+'" aria-pressed="'+(S.of===k)+'">'+({all:"All "+all.length,buy:"Buys",sell:"Sells"})[k]+"</button>").join("")+"</div>";
+  if(!o.length)return h+'<p class="empty">No orders yet. The first ones fill on '+esc(dshort(S.state.start))+" at about 9:40 AM.</p>";
+  h+='<div class="scroll"><table class="fold"><thead><tr><th>Time</th><th class="hm">Order</th><th>Stock</th><th class="n hm">Qty</th><th class="n hm">Price</th><th class="n">Value</th><th class="n hm">Charges</th><th class="n">P&amp;L</th><th class="hm">Why</th></tr></thead><tbody>';
+  for(const x of o.slice(0,400)){const why={signal:"Signal",target:"Target hit",review:"Review"}[x.why]||x.why;
+    const chip='<span class="chip '+(x.side==="BUY"?"b":x.why==="target"?"t":"s")+'">'+(x.side==="BUY"?"Buy":"Sell")+"</span>";
+    h+='<tr><td class="nowrap">'+esc(dshort(x.date))+'<small>'+esc(hm(x.at))+'</small></td><td class="hm">'+chip+'</td><td class="sym"><b>'+esc(x.sym)+'</b><small class="mo">'+chip+" "+esc(x.qty+" @ "+fmt(x.price,2))+", "+esc(why)+'</small></td><td class="n hm">'+esc(x.qty)+'</td><td class="n hm">'+esc(fmt(x.price,2))+'</td><td class="n">'+esc(rs(x.value))+'<small>'+esc(rs(x.fee,2))+' charges</small></td><td class="n hm">'+esc(rs(x.fee,2))+'</td><td class="n '+cls(x.pnl)+'">'+esc(x.pnl==null?"":srs(x.pnl))+(x.pnl==null?"":"<small>"+esc(spc(x.pnl_pct))+"</small>")+'</td><td class="hm">'+esc(why)+"</td></tr>"}
+  return h+"</tbody></table></div>";
+}
+function charges(value,side){const ex=0.0000297*value,se=0.000001*value,g=0.18*(ex+se);return side==="BUY"?{stt:0.001*value,stamp:0.00015*value,exch:ex,sebi:se,gst:g,dp:0}:{stt:0.001*value,stamp:0,exch:ex,sebi:se,gst:g,dp:15.93}}
+function panePnl(){
+  const b=book(),st=S.state,o=allOrders(),sells=o.filter(x=>x.side==="SELL");
+  const parts={stt:0,stamp:0,dp:0,exch:0,sebi:0,gst:0};for(const x of o){const c=charges(x.value,x.side);for(const k in parts)parts[k]+=c[k]}
+  const held=sells.map(x=>x.held).filter(fin),avgHold=held.length?held.reduce((a,x)=>a+x,0)/held.length:null;
+  const best=sells.slice().sort((a,c)=>c.pnl-a.pnl)[0],worst=sells.slice().sort((a,c)=>a.pnl-c.pnl)[0];
+  let h='<div class="kpis"><div><span class="lab">Total P&amp;L</span><b class="'+cls(b.pl)+'">'+esc(srs(b.pl))+'</b><span class="lab">'+esc(spc(b.plp))+' after all charges</span></div><div><span class="lab">Realised</span><b class="'+cls(st.realized)+'">'+esc(srs(st.realized||0))+'</b><span class="lab">'+esc(st.closed||0)+' closed trades</span></div><div><span class="lab">Unrealised</span><b class="'+cls(b.value-b.cost)+'">'+esc(srs(b.value-b.cost))+'</b><span class="lab">on '+esc(b.rows.length)+' holdings</span></div><div><span class="lab">Win rate</span><b>'+esc(st.closed?(100*st.wins/st.closed).toFixed(0)+"%":"—")+'</b><span class="lab">'+esc(avgHold?"held "+avgHold.toFixed(0)+" sessions on average":"no exits yet")+"</span></div></div>";
+  h+="<h3>Daily P&amp;L</h3>";
+  h+=lastClose().filter(l=>l.date>=st.start).length?'<div class="bars"><svg id="barSvg" role="img" aria-label="P&amp;L each trading day"></svg></div>':'<p class="empty">Bars appear after the first trading day closes.</p>';
+  h+='<h3>Charges, Zerodha delivery</h3><div class="scroll narrow"><table><tbody>'+[["STT (0.1% on each buy and sale)",parts.stt],["Stamp duty (0.015% on buys)",parts.stamp],["DP charge (₹15.93 a sale)",parts.dp],["Exchange fee (0.00297%)",parts.exch],["SEBI fee",parts.sebi],["GST (18% on exchange and SEBI fees)",parts.gst]].map(r=>"<tr><td>"+esc(r[0])+'</td><td class="n">'+esc(rs(r[1],2))+"</td></tr>").join("")+'<tr class="foot"><td>Total</td><td class="n">'+esc(rs(st.fees||0,2))+"</td></tr></tbody></table></div><p class=\"note\">No brokerage on delivery trades. Every buy and sale in this account pays these, exactly as a Zerodha contract note would.</p>";
+  if(sells.length){h+='<h3>Closed trades</h3><div class="scroll"><table class="stack"><thead><tr><th>Stock</th><th>Bought</th><th>Sold</th><th class="n">Sessions</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">P&amp;L</th><th>Exit</th></tr></thead><tbody>';
+    for(const x of sells)h+='<tr><td class="sym"><b>'+esc(x.sym)+"</b></td><td>"+esc(dshort(x.bought))+"</td><td>"+esc(dshort(x.date))+'</td><td class="n">'+esc(x.held??"")+'</td><td class="n">'+esc(fmt(x.entry,2))+'</td><td class="n">'+esc(fmt(x.price,2))+'</td><td class="n '+cls(x.pnl)+'">'+esc(srs(x.pnl))+" ("+esc(spc(x.pnl_pct))+")</td><td>"+esc({target:"Target",review:"Review"}[x.why]||x.why)+"</td></tr>";
+    h+="</tbody></table></div>";if(best)h+='<p class="note">Best '+esc(best.sym)+" "+esc(srs(best.pnl))+", worst "+esc(worst.sym)+" "+esc(srs(worst.pnl))+".</p>"}
+  return h;
+}
+function drawBars(){
+  const svg=$("#barSvg");if(!svg)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const c=lastClose().filter(l=>fin(l.equity));const st=S.state,d=[];
+  for(let i=1;i<c.length;i++){if(c[i].date<st.start)continue;d.push([c[i].date,(c[i].equity-(c[i].deposited||0))-(c[i-1].equity-(c[i-1].deposited||0))])}
+  if(!d.length){svg.innerHTML="";return}
+  const m=Math.max(...d.map(x=>Math.abs(x[1])),1),mid=H/2,bw=Math.max(2,Math.min(28,(W-60)/d.length-3));
+  let g='<line x1="0" x2="'+W+'" y1="'+mid+'" y2="'+mid+'" stroke="#1E3145"/>';
+  d.forEach((x,i)=>{const hgt=(H/2-16)*Math.abs(x[1])/m,xx=10+i*(bw+3);g+='<rect x="'+xx.toFixed(1)+'" y="'+(x[1]>=0?mid-hgt:mid).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1,hgt).toFixed(1)+'" rx="2" fill="'+(x[1]>=0?"#3DD68C":"#FF7088")+'"><title>'+esc(dshort(x[0])+": "+srs(x[1]))+"</title></rect>"});
+  g+='<text x="'+(W-2)+'" y="12" text-anchor="end" fill="#62758D" font-size="11">'+esc(srs(m))+'</text><text x="'+(W-2)+'" y="'+(H-4)+'" text-anchor="end" fill="#62758D" font-size="11">'+esc(srs(-m))+"</text>";
+  svg.innerHTML=g;
+}
+function paneStrategy(){
+  const st=S.state,m=S.maxo,set=st.settings||{},c=lastClose(),last=c[c.length-1];
+  let h='<h3 style="margin-top:4px">How the bot trades</h3><ol class="rules">'+
+  "<li>After each close it replays every Nifty 50 stock's next 5 days 2,000 times from its last 120 daily bars (the NSE Predictor's time machine) and ranks them by how far the replays lean to the sell side.</li>"+
+  "<li>It buys the strongest sell-leaning stocks, contrarian, at the next morning's price: one stock per ₹7,500 of account value, up to 20 stocks, each buy between ₹6,000 and ₹9,500.</li>"+
+  "<li>Each holding has a resting sell at its price plus 6 × its 14-day ATR. There is no stop-loss.</li>"+
+  "<li>Every 20 sessions a review sells what is no longer in the top "+esc((st.slots||13)*2)+" and buys replacements.</li>"+
+  "<li>Every order pays Zerodha delivery charges and fills 0.05% worse than the quote. Paper money only: no broker is connected.</li></ol>";
+  h+='<p class="note">Settings chosen by MAXO from 5 years of data: pick '+esc(set.pick||"sell")+", pool "+esc(set.pool||120)+" bars, review every "+esc(set.days||20)+" sessions, target "+esc(set.target||6)+" × ATR, no stop. Next review: "+esc(last&&last.next_review?dshort(last.next_review):"—")+".</p>";
+  if(m&&m.windows){h+='<h3>Backtest of these exact rules, ₹1 lakh</h3><div class="scroll"><table class="stack"><thead><tr><th>Period</th><th class="n">Bot</th><th class="n">Nifty 50</th><th class="n">Worst dip</th><th class="n">Trades</th><th class="n">Won</th><th class="n">Charges</th></tr></thead><tbody>';
+    for(const k of ["5Y","3Y","2Y","1Y","180 days","90 days"]){const w=m.windows[k];if(!w)continue;h+="<tr><td>"+esc(k==="5Y"?"5 years":k==="3Y"?"3 years":k==="2Y"?"2 years":k==="1Y"?"1 year":k)+'<br><small class="mute">'+esc(dshort(w.from)+" "+w.from.slice(0,4)+" to "+dshort(w.to)+" "+w.to.slice(0,4))+'</small></td><td class="n '+cls(w.pnl)+'">'+esc(srs(w.pnl))+"<br><small>"+esc(spc(w.pct))+'</small></td><td class="n '+cls(w.nifty)+'">'+esc(srs(w.nifty))+"<br><small>"+esc(spc(w.nifty_pct))+'</small></td><td class="n">'+esc(rs(-w.max_dd))+"<br><small>"+esc(fmt(w.max_dd_pct,1))+'%</small></td><td class="n">'+esc(w.trades)+'</td><td class="n">'+esc(w.win_rate==null?"—":w.win_rate+"%")+'</td><td class="n">'+esc(rs(w.fees))+"</td></tr>"}
+    h+="</tbody></table></div>";const r=m.rolling_1y;if(r)h+='<p class="note">Every 1-year stretch in those 5 years ('+esc(r.windows)+" starts, 20 sessions apart): median "+esc(srs(r.median))+", worst "+esc(srs(r.worst))+", "+esc(r.losing_pct)+"% lost money, "+esc(r.beat_nifty_pct)+"% beat the Nifty (its median "+esc(srs(r.nifty_median))+"). The last 90 and 180 days trailed the Nifty. Past results are no promise.</p>"}
+  if(last&&last.top&&last.top.length){const held=new Set((st.positions||[]).map(p=>p.sym));h+="<h3>Ranks at the last close, "+esc(dshort(last.date))+'</h3><div class="scroll narrow"><table><thead><tr><th class="n">#</th><th>Stock</th><th>Replays leaning to the sell side</th></tr></thead><tbody>'+last.top.map((x,i)=>'<tr><td class="n">'+(i+1)+'</td><td class="sym"><b>'+esc(x[0])+"</b>"+(held.has(x[0])?' <span class="chip b">held</span>':"")+"<small>"+esc(NAMES[x[0]]||"")+'</small></td><td class="nowrap">'+esc(x[1]<0?fmt(-x[1]*100,1)+"% more than to the buy side":"leans to the buy side")+' <span class="lean" style="width:'+Math.min(90,Math.abs(x[1])*450).toFixed(0)+'px"></span></td></tr>').join("")+'</tbody></table></div><p class="note">Lean = share of the 2,000 replays that reached the buy side first, less one half. The bot buys the most negative.</p>'}
+  return h;
+}
+function paneActivity(){
+  const st=S.state,items=[],byDay={};
+  for(const l of S.logs)(byDay[l.date]=byDay[l.date]||[]).push(l);
+  for(const d in byDay){const ls=byDay[d].sort((a,b)=>a.phase==="open"?-1:1);const quiet=ls.filter(l=>l.phase==="open"&&!(l.orders||[]).length&&!(l.notes||[]).length);
+    const html=ls.filter(l=>!quiet.includes(l)).map(logLine).join("")+(quiet.length?'<p class="note">Morning run: no orders.</p>':"");
+    items.push({at:ls[ls.length-1].at,html})}
+  for(const d of (S.inbox.deposits||[]))items.push({at:d.at,html:"<p><b>Added "+esc(rs(+d.amount))+"</b> "+((st.deposits_applied||[]).includes(d.id)?"to the balance":'<span class="mute">(the bot counts it at its next run)</span>')+(d.note?' <span class="mute">'+esc(d.note)+"</span>":"")+"</p>"});
+  if(S.controls.at)items.push({at:S.controls.at,html:"<p><b>"+(S.controls.paused?"Bot paused":"Bot resumed")+"</b> in the app</p>"});
+  items.sort((a,b)=>String(b.at||"").localeCompare(String(a.at||"")));
+  const n=S.feedAll?items.length:30;
+  let h='<ul class="feed">'+items.slice(0,n).map(i=>'<li><time>'+esc(dshort(i.at))+"<br>"+esc(hm(i.at))+"</time><div>"+i.html+"</div></li>").join("")+"</ul>"+(items.length>n?'<p><button class="btn" id="moreFeed">Show all '+items.length+" entries</button></p>":"");
+  if(!items.length)h='<p class="empty">The bot\'s runs show up here.</p>';
+  h+='<h3>Good to know</h3><ul class="rules"><li>The bot runs in the cloud as a scheduled task at 9:40 AM and 3:40 PM IST on trading days. Your laptop and this page can stay closed.</li><li>After each run that trades, the Claude app sends a notification to your phone with what it bought or sold, the quantity and the price.</li><li>NSE holidays and weekends are skipped. Prices come from TradingView, with Upstox as the backup.</li><li>Paper money only. Nothing here can place a real order.</li></ul>'+(S.canInstall?'<p class="note">With the Claude desktop app you can <button class="btn" id="installBtn">Install as an app</button> to get the account value in your menu bar and a notification when the bot trades, while the app is open.</p>':"");
+  return h;
+}
+function logLine(l){
+  const o=l.orders||[],b=o.filter(x=>x.side==="BUY"),s=o.filter(x=>x.side==="SELL");
+  let t="<p><b>"+(l.phase==="open"?"Morning run":"Closing run")+"</b>, "+esc(hm(l.at))+": ";
+  if(l.phase==="open")t+=b.length||s.length?esc((b.length?"bought "+b.length:"")+(b.length&&s.length?", ":"")+(s.length?"sold "+s.length:"")):"no orders";
+  else{const nb=((l.queue||{}).buy||[]).map(x=>x.sym),ns=((l.queue||{}).sell||[]).map(x=>x.sym);
+    t+=(l.date<S.state.start?"made the first buy list":"account "+esc(rs(l.equity))+' <span class="'+cls(l.pnl)+'">'+esc(srs(l.pnl))+"</span>");
+    if(s.length)t+=", target hit on "+esc(s.map(x=>x.sym).join(", "));
+    if(l.review)t+=", review day"+(ns.length?": selling "+esc(ns.join(", ")):"");
+    if(nb.length)t+="; next buys "+esc(nb.join(", "))}
+  t+="</p>";
+  if(o.length)t+='<div class="ords">'+o.map(x=>'<span class="chip '+(x.side==="BUY"?"b":x.why==="target"?"t":"s")+'">'+esc((x.side==="BUY"?"Buy ":"Sell ")+x.sym+" "+x.qty+" @ "+fmt(x.price,2))+"</span>").join("")+"</div>";
+  for(const n of (l.notes||[]))t+='<p class="note">'+esc(n)+"</p>";
+  return t;
+}
+
+/* ---------- actions ---------- */
+function toast(msg){const t=$("#toast");t.textContent=msg;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3200)}
+function openAdd(){if(!S.db){toast("Sign in to Claude to add money.");return}$("#addModal").classList.add("open");$("#addErr").textContent="";$("#amt").value="";setTimeout(()=>$("#amt").focus(),30)}
+function closeAdd(){$("#addModal").classList.remove("open")}
+async function addMoney(e){
+  e.preventDefault();const raw=$("#amt").value.replace(/[,\s₹]/g,""),amt=Math.round(Number(raw)*100)/100;
+  if(!fin(amt)||amt<=0){$("#addErr").textContent="Enter an amount in rupees, like 50000.";return}
+  if(amt>10000000){$("#addErr").textContent="Add at most ₹1,00,00,000 at a time.";return}
+  const go=$("#addGo");go.disabled=true;$("#addErr").textContent="";
+  try{const snap=await S.db.doc("desk/inbox").get();if(snap.metadata&&snap.metadata.fromCache)throw new Error("offline");
+    const cur=snap.exists?(snap.data().deposits||[]):[];const id="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await S.db.doc("desk/inbox").set({deposits:[...cur,{id,amount:amt,at:new Date().toISOString(),note:"Added in the app"}]});
+    closeAdd();toast("Added "+rs(amt)+". The bot can use it from its next run.")}
+  catch(err){$("#addErr").textContent=String(err&&err.message)==="offline"?"Couldn't reach your account. Check the connection and try again.":"Couldn't add the money: "+String(err&&err.message||err)}
+  finally{go.disabled=false}
+}
+async function togglePause(){
+  if(!S.db)return;const want=!S.controls.paused,b=$("#pauseBtn");b.disabled=true;
+  try{await S.db.doc("desk/controls").set({paused:want,at:new Date().toISOString()});toast(want?"Paused. The bot places no orders until you resume.":"Resumed. The bot trades at its next run.")}
+  catch(err){toast("Couldn't change it: "+String(err&&err.message||err))}finally{b.disabled=false}
+}
+
+/* ---------- live prices from TradingView ---------- */
+let unwatch=null,watchKey="";
+function watchQuotes(){
+  if(!S.mcp||!S.state)return;const st=S.state,mk=market();
+  const syms=["NIFTY",...new Set([...(st.positions||[]).map(p=>p.sym),...((st.queue||{}).buy||[]).map(b=>b.sym)])].slice(0,50);
+  const key=syms.join(",")+"|"+mk.open;if(key===watchKey)return;watchKey=key;if(unwatch){unwatch();unwatch=null}
+  const map={};for(const s of syms)map[tvSym(s)]=s;
+  unwatch=S.mcp.watchTool(TV,TOOL,{symbols:syms.map(tvSym),columns:["close","change","open","high","low"]},ev=>{
+    if(ev.type==="data"){const p=ev.result&&ev.result.payload,d=p&&p.data;if(d&&typeof d==="object"){for(const k in d){const s=map[k]||map[k.replace("\\u0026","&")];if(s&&d[k]&&fin(+d[k].close))S.q[s]={close:+d[k].close,change:+d[k].change,open:+d[k].open,high:+d[k].high,low:+d[k].low}}
+      S.qAt=ev.result.cache?ev.result.cache.storedAt:Date.now();S.qErr="";renderAll()}}
+    else{const c=ev.error&&ev.error.code;
+      if(["needs_reauth","server_not_connected","blocked_by_policy","not_in_manifest","approval_required","selection_required"].includes(c)){S.q={};}
+      S.qErr={needs_reauth:"Reconnect TradingView MCP in claude.ai Settings, Connectors, for live prices.",server_not_connected:"Add the TradingView MCP connector in claude.ai Settings, Connectors, for live prices.",approval_required:"Live prices need your OK: open this page in claude.ai and allow TradingView.",not_in_manifest:"Live prices are switched off for this page.",blocked_by_policy:"Live prices from TradingView aren't available here."}[c]||"Live prices paused; showing the last close.";renderAll()}
+  },{cache:{staleTime:mk.open?20000:900000,gcTime:3600000},refetchInterval:mk.open?30000:undefined});
+}
+
+/* ---------- desktop app extras: menu-bar value and notifications ---------- */
+let desktop=null,trayAt=0;
+async function installApp(){try{const r=await desktop.install.request();if(r==="installed")toast("Installing. Open Live portfolio from your apps.")}catch(e){toast("Couldn't install: "+(e&&e.message||e))}}
+function desktopTick(){const b=book();if(!desktop||!desktop.tray||!b||Date.now()-trayAt<15000)return;trayAt=Date.now();desktop.tray.set({title:(b.pl>=0?"▲ ":"▼ ")+lakh(b.equity),toolTip:"All time "+srs(b.pl)+" ("+spc(b.plp)+")"}).catch(()=>{})}
+function notifyNew(logs){if(!desktop||!desktop.notification)return;for(const l of logs){const o=l.orders||[];if(!o.length)continue;const t=o.slice(0,6).map(x=>(x.side==="BUY"?"Bought ":"Sold ")+x.sym+" "+x.qty+" @ ₹"+fmt(x.price,2)).join(", ")+(o.length>6?" and "+(o.length-6)+" more":"");desktop.notification.show({body:t.slice(0,300)}).catch(()=>{})}}
+
+function renderAll(){renderTop();renderHero();renderTape();renderPane();desktopTick();watchQuotes()}
+
+/* ---------- wiring ---------- */
+for(const t of TABS)$("#t-"+t).onclick=()=>{S.tab=t;renderPane()};
+$("#pauseBtn").onclick=togglePause;$("#addBtn").onclick=openAdd;$("#addCancel").onclick=closeAdd;$("#addForm").onsubmit=addMoney;
+$("#addModal").onclick=e=>{if(e.target.id==="addModal")closeAdd()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeAdd()});
+for(const b of document.querySelectorAll("[data-q]"))b.onclick=()=>{const cur=Number(($("#amt").value||"0").replace(/[,\s₹]/g,""))||0;$("#amt").value=(cur+Number(b.dataset.q)).toLocaleString("en-IN")};
+$("#cLive").onclick=()=>{S.chart="live";S.chartSet=true;drawEquity()};$("#cBack").onclick=()=>{S.chart="back";S.chartSet=true;drawEquity()};
+const ro=new ResizeObserver(()=>{drawEquity();if(S.tab==="pnl")drawBars()});ro.observe($("#eqFig"));
+setInterval(renderTop,1000);
+setInterval(()=>{if(S.state){renderHero();watchQuotes()}},60000);
+renderTop();
+
+(async()=>{
+  const timer=setTimeout(()=>{if(!S.loaded){S.loaded=true;renderAll()}},10000);
+  let db=null;try{db=await claude.use("db")}catch(e){db=null}
+  S.db=db;
+  if(!db){clearTimeout(timer);$("#botLine").textContent="Sign in to Claude to see the account";renderPane();return}
+  const done=()=>{clearTimeout(timer);S.loaded=true};
+  db.doc("desk/state").onSnapshot(s=>{done();S.state=s.exists?s.data():null;renderAll()},()=>{done();renderAll()});
+  db.doc("desk/controls").onSnapshot(s=>{S.controls=s.exists?s.data():{paused:false};renderTop();if(S.tab==="activity")renderPane()},()=>{});
+  db.doc("desk/inbox").onSnapshot(s=>{S.inbox=s.exists?s.data():{deposits:[]};renderAll()},()=>{});
+  db.doc("strategy/maxo").onSnapshot(s=>{S.maxo=s.exists?s.data():null;drawEquity();if(S.tab==="strategy")renderPane()},()=>{});
+  db.collection("log").onSnapshot(qs=>{const logs=qs.docs.map(d=>({id:d.id,...d.data()}));
+    if(S.seenLogs){const fresh=logs.filter(l=>!S.seenLogs.has(l.id));notifyNew(fresh)}S.seenLogs=new Set(logs.map(l=>l.id));
+    S.logs=logs;renderAll()},()=>{});
+  try{S.mcp=await claude.use("mcp")}catch(e){S.mcp=null}
+  if(!S.mcp)S.qErr="Live prices need the TradingView MCP connector; showing the last close.";
+  watchQuotes();renderTape();
+  try{desktop=await claude.use("desktop")}catch(e){desktop=null}
+  if(desktop&&desktop.app&&desktop.app.dock){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");x.fillStyle="#0B1622";x.beginPath();x.roundRect(0,0,256,256,56);x.fill();x.strokeStyle="#9DB7FF";x.lineWidth=20;x.lineCap="round";x.lineJoin="round";x.beginPath();x.moveTo(48,170);x.lineTo(98,116);x.lineTo(138,146);x.lineTo(196,76);x.lineTo(214,96);x.stroke();desktop.app.dock.setIcon(c.toDataURL("image/png")).catch(()=>{})}
+  try{const st=desktop&&!desktop.tray&&desktop.install?await desktop.install.state():null;if(st==="available"){S.canInstall=true;if(S.tab==="activity")renderPane()}}catch(e){}
+})();
+}
+</script>
+</body>
+</html>
